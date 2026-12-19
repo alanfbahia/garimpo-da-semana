@@ -1,0 +1,59 @@
+name: Garimpo campaign 19 Dec
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/garimpo-campanha-20261219.yml']
+permissions: {}
+jobs:
+  post:
+    if: github.repository == 'alanfbahia/garimpo-da-semana' && github.run_attempt == '1' && github.event.head_commit.message == 'Publish authorized Garimpo campaign for December 19'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify channel and publish one post
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID || secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          token = os.environ["TELEGRAM_BOT_TOKEN"]
+          chat_id = os.environ["TELEGRAM_CHAT_ID"]
+          if not token or not chat_id:
+              raise SystemExit("Telegram is not configured.")
+          def call(method, **payload):
+              request = urllib.request.Request(
+                  f"https://api.telegram.org/bot{token}/{method}",
+                  data=json.dumps(payload).encode(),
+                  headers={"Content-Type": "application/json"},
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=18) as response:
+                      result = json.load(response)
+              except Exception as exc:
+                  raise SystemExit(f"{method} not confirmed ({type(exc).__name__}); do not retry blindly.") from None
+              if not result.get("ok"):
+                  raise SystemExit(f"{method} rejected.")
+              return result["result"]
+
+          channel = call("getChat", chat_id=chat_id)
+          if channel.get("type") != "channel" or channel.get("username", "").lower() != "garimpodasemana":
+              raise SystemExit("Destination is not the verified Garimpo da Semana channel; nothing posted.")
+          text = """🛍️ Três achados pra garimpar hoje
+
+          🛋️ Manta de sofá azul-marinho
+          🐱 Caminha redonda para gato
+          📺 Cabo HDMI de 2 m
+
+          Veja esses e outros produtos na vitrine:
+          https://garimpodasemana.com/?utm_source=telegram&utm_medium=organic_social&utm_campaign=garimpo_20261219#cheap-title
+
+          Confira preço, estoque e frete na loja. Os links da vitrine são de afiliado e podem gerar comissão."""
+          text = "\n".join(line.strip() for line in text.splitlines())
+          posted = call("sendMessage", chat_id=channel["id"], text=text, link_preview_options={"is_disabled": True})
+          assert posted["chat"]["id"] == channel["id"] and isinstance(posted["message_id"], int), "Unexpected publication receipt"
+          url = f'https://t.me/garimpodasemana/{posted["message_id"]}'
+          print(url)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(f"Telegram confirmed: {url}\n")
+          PY
