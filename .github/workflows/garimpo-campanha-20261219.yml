@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   post:
-    if: github.repository == 'alanfbahia/garimpo-da-semana' && github.run_attempt == '1' && github.event.head_commit.message == 'Publish authorized Garimpo campaign for December 19'
+    if: github.repository == 'alanfbahia/garimpo-da-semana' && github.run_attempt == '1' && github.event.head_commit.message == 'Publish authorized Garimpo campaign with normalized Telegram settings'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -17,8 +17,10 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, urllib.request
-          token = os.environ["TELEGRAM_BOT_TOKEN"]
-          chat_id = os.environ["TELEGRAM_CHAT_ID"]
+          token = "".join(os.environ["TELEGRAM_BOT_TOKEN"].split())
+          chat_id = "".join(os.environ["TELEGRAM_CHAT_ID"].split())
+          if chat_id and not chat_id.startswith("@") and not chat_id.lstrip("-").isdigit():
+              chat_id = "@" + chat_id.rstrip("/").rsplit("/", 1)[-1]
           if not token or not chat_id:
               raise SystemExit("Telegram is not configured.")
           def call(method, **payload):
